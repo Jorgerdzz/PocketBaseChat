@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Chat en Vivo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pocketbase/0.19.0/pocketbase.umd.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="chat-container">
+    <header class="chat-header">
+        <h2>💬 Chat en vivo</h2>
+        <button class="borrar-btn" onclick="borrarMensajes()">🗑</button>
+    </header>
+
+    <div class="chat-mensajes" id="chat">
+        <ul id="lista"></ul>
+    </div>
+
+    <form class="chat-input" onsubmit="enviar(event)">
+        <input
+            type="text"
+            id="mensajeInput"
+            placeholder="Escribe un mensaje..."
+            autocomplete="off"
+        />
+        <button type="submit">➤</button>
+    </form>
+</div>
+
+<script>
+    const pb = new PocketBase('http://192.168.1.37:8090');
+
+    const usuario = prompt("¿Tu nombre?") || "Anónimo";
+
+    const lista = document.getElementById('lista');
+    const chat = document.getElementById('chat');
+
+    function pintarMensaje(m) {
+        // Evitar duplicados
+        if (document.getElementById(m.id)) return;
+
+        const li = document.createElement('li');
+        li.classList.add('mensaje');
+        li.id = m.id;
+
+        if (m.autor === usuario) {
+            li.classList.add('propio');
+        } else {
+            li.classList.add('ajeno');
+        }
+
+        li.innerHTML = `
+            <div class="texto">${m.texto}</div>
+            <div class="autor">${m.autor}</div>
+        `;
+
+        lista.appendChild(li);
+
+        chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function cargarMensajes() {
+        lista.innerHTML = ''; 
+
+        const mensajes = await pb.collection('mensajes').getFullList({
+            sort: 'created'
+        });
+
+        mensajes.forEach(pintarMensaje);
+    }
+
+    cargarMensajes();
+
+    pb.collection('mensajes').subscribe('*', function (e) {
+        if (e.action === 'create') {
+            pintarMensaje(e.record);
+        }
+    });
+
+    async function enviar(e) {
+        e.preventDefault(); // 🔥 evitar recarga SIEMPRE
+
+        const input = document.getElementById('mensajeInput');
+        const texto = input.value.trim();
+
+        if (!texto) return;
+
+        await pb.collection('mensajes').create({
+            texto: texto,
+            autor: usuario
+        });
+
+        input.value = '';
+    }
+
+    async function borrarMensajes() {
+        const confirmar = confirm("¿Seguro que quieres borrar TODOS los mensajes?");
+        if (!confirmar) return;
+
+        const mensajes = await pb.collection('mensajes').getFullList();
+
+        for (const m of mensajes) {
+            await pb.collection('mensajes').delete(m.id);
+        }
+
+        lista.innerHTML = '';
+    }
+
+    document.querySelector('.chat-input').addEventListener('submit', enviar);
+</script>
+
+</body>
+</html>
